@@ -129,7 +129,7 @@ class SendWay_Booking {
 		if ( '' !== $directions ) {
 			$payload['origin_directions'] = mb_substr( $directions, 0, 120 );
 		}
-		return $payload;
+		return apply_filters( 'sendway_parcel_payload', $payload, $order );
 	}
 
 	/**
@@ -143,6 +143,9 @@ class SendWay_Booking {
 		}
 		if ( $order->get_meta( '_sendway_parcel_id' ) ) {
 			return; // Already booked.
+		}
+		if ( ! apply_filters( 'sendway_should_book_order', true, $order ) ) {
+			return;
 		}
 		if ( ! SendWay_API::has_key() ) {
 			return;
@@ -181,14 +184,19 @@ class SendWay_Booking {
 			return;
 		}
 
-		$payload  = self::payload( $order, $parcel, $destination );
+		$payload = self::payload( $order, $parcel, $destination );
+		if ( is_wp_error( $payload ) ) {
+			$order->add_order_note( $payload->get_error_message() );
+			$order->save();
+			return;
+		}
 		$shipping = self::shipping_item( $order );
 		if ( $shipping && 'yes' === $shipping->get_meta( 'sendway_needs_quote' ) ) {
 			self::request_quote( $order, $payload );
 			return;
 		}
 
-		$res = SendWay_API::create_parcel( $payload + array( '_idempotency_key' => 'wc-order-' . $order->get_id() ) );
+		$res = SendWay_API::create_parcel( $payload + array( '_idempotency_key' => 'wc-order-' . $order->get_order_key() ) );
 
 		if ( is_wp_error( $res ) ) {
 			if ( 'quote_required' === $res->get_error_code() ) {
@@ -285,11 +293,25 @@ class SendWay_Booking {
 	}
 
 	private static function record_parcel( $order, $res ) {
+		SendWay_API::forget_quotes();
 		$order->update_meta_data( '_sendway_parcel_id', isset( $res['id'] ) ? $res['id'] : '' );
 		$order->update_meta_data( '_sendway_tracking', isset( $res['tracking_number'] ) ? $res['tracking_number'] : '' );
 		$order->update_meta_data( '_sendway_status', isset( $res['status'] ) ? $res['status'] : '' );
 		$order->update_meta_data( '_sendway_livemode', ! empty( $res['livemode'] ) ? 'yes' : 'no' );
 		$order->update_meta_data( '_sendway_total', isset( $res['total_fee'] ) ? $res['total_fee'] : '' );
+		$point = SendWay_API::drops_off() ? SendWay_API::dropoff_point( get_option( 'sendway_dropoff_station', '' ) ) : null;
+		if ( $point ) {
+			$order->update_meta_data(
+				'_sendway_dropoff_point',
+				array(
+					'id'             => $point['id'],
+					'name'           => $point['name'],
+					'where'          => SendWay_API::point_where( $point ),
+					'phone'          => isset( $point['phone'] ) ? $point['phone'] : '',
+					'directions_url' => isset( $point['directions_url'] ) ? $point['directions_url'] : '',
+				)
+			);
+		}
 	}
 
 	private static function describe( $order ) {

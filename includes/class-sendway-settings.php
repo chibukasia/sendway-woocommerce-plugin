@@ -55,7 +55,7 @@ class SendWay_Settings {
 		<script>
 		jQuery( function ( $ ) {
 			var $mode = $( '#sendway_first_mile' );
-			var collect = [ '#sendway_origin_address', '#sendway_origin_directions' ];
+			var collect = [ '#sendway_origin_directions' ];
 			function sync() {
 				var drop = 'dropoff' === $mode.val();
 				$( '#sendway_dropoff_station' ).closest( 'tr' ).toggle( drop );
@@ -76,8 +76,16 @@ class SendWay_Settings {
 			if ( empty( $point['id'] ) || empty( $point['name'] ) ) {
 				continue;
 			}
-			$where = ! empty( $point['address'] ) ? $point['address'] : ( isset( $point['town'] ) ? $point['town'] : '' );
-			$label = $point['name'] . ( '' !== $where ? ' · ' . $where : '' );
+			$parts = array( $point['name'] );
+			$where = SendWay_API::point_where( $point );
+			if ( '' !== $where ) {
+				$parts[] = $where;
+			}
+			$away = SendWay_API::point_distance( $point );
+			if ( '' !== $away ) {
+				$parts[] = $away;
+			}
+			$label = implode( ' · ', $parts );
 			if ( ! empty( $point['is_official'] ) ) {
 				$label .= ' ' . __( '(SendWay office)', 'sendway' );
 			}
@@ -89,6 +97,38 @@ class SendWay_Settings {
 				: __( 'Add your API key first', 'sendway' );
 		}
 		return $options;
+	}
+
+	private static function point_desc() {
+		if ( ! SendWay_API::has_key() ) {
+			return '';
+		}
+		$lines = array();
+		if ( ! SendWay_API::origin() ) {
+			$lines[] = esc_html__( 'Add your shop address above to see the nearest points first.', 'sendway' );
+		}
+		$points = SendWay_API::dropoff_points();
+		$chosen = SendWay_API::dropoff_point( get_option( 'sendway_dropoff_station', '' ) );
+		if ( ! $chosen && $points ) {
+			$chosen = $points[0];
+		}
+		if ( $chosen ) {
+			$links = array();
+			if ( ! empty( $chosen['phone'] ) ) {
+				$links[] = sprintf(
+					/* translators: %s: agent phone number */
+					esc_html__( 'Agent: %s', 'sendway' ),
+					'<a href="' . esc_url( SendWay_API::tel_link( $chosen['phone'] ), array( 'tel' ) ) . '">' . esc_html( $chosen['phone'] ) . '</a>'
+				);
+			}
+			if ( ! empty( $chosen['directions_url'] ) ) {
+				$links[] = '<a href="' . esc_url( $chosen['directions_url'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get directions', 'sendway' ) . '</a>';
+			}
+			if ( $links ) {
+				$lines[] = '<span class="sendway-point-contact">' . esc_html( $chosen['name'] ) . ': ' . implode( ' · ', $links ) . '</span>';
+			}
+		}
+		return implode( '<br>', $lines );
 	}
 
 	private static function notice( $type, $html ) {
@@ -123,9 +163,14 @@ class SendWay_Settings {
 		);
 
 		if ( SendWay_API::drops_off() && ! SendWay_API::first_mile() ) {
-			self::notice( 'error', esc_html__( 'Choose the SendWay point where you will drop your parcels. No SendWay rate is shown at checkout until it is set.', 'sendway' ) );
+			self::notice(
+				'error',
+				SendWay_API::dropoff_points()
+					? esc_html__( 'We have picked the SendWay point nearest your shop below. Check it and save to confirm. No SendWay rate is shown at checkout until it is saved.', 'sendway' )
+					: esc_html__( 'Choose the SendWay point where you will drop your parcels. No SendWay rate is shown at checkout until it is set.', 'sendway' )
+			);
 		} elseif ( ! SendWay_API::first_mile() ) {
-			self::notice( 'error', esc_html__( 'Set your collection address below. SendWay prices every delivery from it and sends the rider there, so no SendWay rate is shown at checkout until it is set.', 'sendway' ) );
+			self::notice( 'error', esc_html__( 'Set your shop address below. SendWay prices every delivery from it and sends the rider there, so no SendWay rate is shown at checkout until it is set.', 'sendway' ) );
 		}
 
 		if ( ! self::in_a_zone() ) {
@@ -168,7 +213,7 @@ class SendWay_Settings {
 	}
 
 	public static function fields() {
-		return array(
+		$fields = array(
 			array(
 				'title' => __( 'Connection', 'sendway' ),
 				'type'  => 'title',
@@ -206,18 +251,19 @@ class SendWay_Settings {
 				'desc_tip' => __( 'Bring each booked parcel to the point you choose below instead of waiting for a rider.', 'sendway' ),
 			),
 			array(
+				'title'    => __( 'Shop address', 'sendway' ),
+				'id'       => 'sendway_origin_address',
+				'type'     => 'sendway_location',
+				'desc_tip' => __( 'Where your parcels start. A rider collects from here, or, if you drop parcels off, we list the SendWay points nearest to it first. Start typing and pick your address from the list. No Google account needed.', 'sendway' ),
+			),
+			array(
 				'title'    => __( 'Drop-off point', 'sendway' ),
 				'id'       => 'sendway_dropoff_station',
 				'type'     => 'select',
 				'options'  => self::point_options(),
-				'desc_tip' => __( 'Our own office is listed first. The list refreshes every few hours.', 'sendway' ),
+				'desc'     => self::point_desc(),
+				'desc_tip' => __( 'Nearest to your shop address first. The list refreshes every few hours.', 'sendway' ),
 				'css'      => 'min-width:400px',
-			),
-			array(
-				'title'    => __( 'Collection address', 'sendway' ),
-				'id'       => 'sendway_origin_address',
-				'type'     => 'sendway_location',
-				'desc_tip' => __( 'Start typing and pick your address from the list. We look it up for you, no Google account needed.', 'sendway' ),
 			),
 			array(
 				'title'             => __( 'Directions for the rider', 'sendway' ),
@@ -313,6 +359,7 @@ class SendWay_Settings {
 				'id'   => 'sendway_updates',
 			),
 		);
+		return apply_filters( 'sendway_settings_fields', $fields );
 	}
 
 	public static function render_location( $field ) {
@@ -454,7 +501,7 @@ class SendWay_Settings {
 		}
 		update_option( 'sendway_dropoff_station', $ids ? (string) $ids[0] : '' );
 		if ( '' !== $current ) {
-			WC_Admin_Settings::add_error( __( 'That drop-off point is no longer open, so we picked the first one on the list. Check it is the one you want.', 'sendway' ) );
+			WC_Admin_Settings::add_error( __( 'That drop-off point is no longer open, so we picked the one nearest your shop. Check it is the one you want.', 'sendway' ) );
 		}
 	}
 
@@ -473,7 +520,7 @@ class SendWay_Settings {
 		if ( '' === $place ) {
 			if ( $address !== $previous_address ) {
 				update_option( 'sendway_origin_address', $previous_address );
-				WC_Admin_Settings::add_error( __( 'Pick your collection address from the suggestions so we know exactly where to collect. The previous address was kept.', 'sendway' ) );
+				WC_Admin_Settings::add_error( __( 'Pick your shop address from the suggestions so we know exactly where to collect. The previous address was kept.', 'sendway' ) );
 			}
 			return;
 		}
@@ -481,7 +528,7 @@ class SendWay_Settings {
 		$pick = SendWay_Address::picked( $place );
 		if ( ! $pick ) {
 			update_option( 'sendway_origin_address', $previous_address );
-			WC_Admin_Settings::add_error( __( 'That address lookup expired. Search for your collection address again and pick it from the list.', 'sendway' ) );
+			WC_Admin_Settings::add_error( __( 'That address lookup expired. Search for your shop address again and pick it from the list.', 'sendway' ) );
 			return;
 		}
 		if ( empty( $pick['deliverable'] ) ) {

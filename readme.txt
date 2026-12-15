@@ -4,7 +4,7 @@ Tags: woocommerce, shipping, delivery, kenya, courier
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.5.0
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -88,6 +88,14 @@ press of the manual action replays the first result instead of creating another
 parcel.
 
 == Changelog ==
+
+= 1.6.0 =
+* Drop-off points are now listed nearest to your shop first, with how far each one is. If you have not chosen one, the nearest is picked for you instead of our office.
+* The shop address now shows in both modes, because it is what the drop-off list is sorted by.
+* Under the drop-off point you will find the agent's phone number and a link to directions in Google Maps.
+* Each booked order shows where to drop the parcel, with directions and the agent's number, so whoever takes it there knows where to go.
+* Checkout rates follow SendWay's volume pricing: pickup fees drop as the day's collection grows, so each booking refreshes the rate shown to the next customer.
+* Fixed: a staging site and a live site sharing one API key could have an order skipped as a repeat of the other site's order with the same number.
 
 = 1.5.0 =
 * You can now drop parcels at a SendWay point in Nairobi instead of waiting for a rider. Choose "I drop parcels at a SendWay point" under Collection point and pick the point. Our own office is listed first.

@@ -18,6 +18,7 @@ class SendWay_API {
 
 	/** A quote depends only on the destination and the cart weight. */
 	const QUOTE_TTL = MINUTE_IN_SECONDS * 15;
+	const QUOTE_GENERATION = 'sendway_quote_generation';
 
 	public static function base() {
 		return defined( 'SENDWAY_API_BASE' ) ? rtrim( SENDWAY_API_BASE, '/' ) : self::BASE;
@@ -54,17 +55,79 @@ class SendWay_API {
 		) : null;
 	}
 
+	/**
+	 * Drop-off points, nearest to the shop first once the shop address is set.
+	 * Cached per shop location so moving the shop re-sorts the list.
+	 */
 	public static function dropoff_points() {
+		$at     = self::origin();
+		$where  = $at ? $at['lat'] . ',' . $at['lng'] : '';
 		$cached = get_transient( self::POINTS_TRANSIENT );
-		if ( false !== $cached ) {
-			return $cached;
+		if ( is_array( $cached ) && isset( $cached['at'], $cached['points'] ) && $cached['at'] === $where ) {
+			return $cached['points'];
 		}
-		$res = self::request( 'GET', '/stations?purpose=dropoff' );
+		$path = '/stations?purpose=dropoff';
+		if ( $at ) {
+			$path .= '&lat=' . rawurlencode( (string) $at['lat'] ) . '&lng=' . rawurlencode( (string) $at['lng'] );
+		}
+		$res = self::request( 'GET', $path );
 		if ( is_wp_error( $res ) || ! isset( $res['data'] ) || ! is_array( $res['data'] ) ) {
 			return array();
 		}
-		set_transient( self::POINTS_TRANSIENT, $res['data'], self::TOWNS_TTL );
+		set_transient(
+			self::POINTS_TRANSIENT,
+			array(
+				'at'     => $where,
+				'points' => $res['data'],
+			),
+			self::TOWNS_TTL
+		);
 		return $res['data'];
+	}
+
+	public static function dropoff_point( $id ) {
+		if ( '' === (string) $id ) {
+			return null;
+		}
+		foreach ( self::dropoff_points() as $point ) {
+			if ( isset( $point['id'] ) && (string) $point['id'] === (string) $id ) {
+				return $point;
+			}
+		}
+		return null;
+	}
+
+	public static function point_where( $point ) {
+		$parts = array();
+		foreach ( array( 'building', 'address' ) as $field ) {
+			if ( ! empty( $point[ $field ] ) ) {
+				$parts[] = $point[ $field ];
+			}
+		}
+		if ( ! $parts && ! empty( $point['town'] ) ) {
+			$parts[] = $point['town'];
+		}
+		return implode( ' · ', $parts );
+	}
+
+	public static function point_distance( $point ) {
+		if ( ! isset( $point['distance_km'] ) || null === $point['distance_km'] ) {
+			return '';
+		}
+		$km = (float) $point['distance_km'];
+		return $km < 1
+			/* translators: %d: metres */
+			? sprintf( __( '%d m away', 'sendway' ), (int) round( $km * 1000 ) )
+			/* translators: %s: kilometres */
+			: sprintf( __( '%s km away', 'sendway' ), number_format_i18n( $km, 1 ) );
+	}
+
+	public static function tel_link( $phone ) {
+		$digits = preg_replace( '/[^\d+]/', '', (string) $phone );
+		if ( 0 === strpos( $digits, '0' ) ) {
+			$digits = '+254' . substr( $digits, 1 );
+		}
+		return 'tel:' . $digits;
 	}
 
 	public static function key() {
@@ -163,7 +226,7 @@ class SendWay_API {
 	 * their address does not fire a request per keystroke.
 	 */
 	public static function quote( $args ) {
-		$cache_key = 'sendway_q_' . md5( wp_json_encode( $args ) );
+		$cache_key = 'sendway_q_' . md5( wp_json_encode( $args ) . '|' . (int) get_option( self::QUOTE_GENERATION, 0 ) . '|' . gmdate( 'Y-m-d', time() + 3 * HOUR_IN_SECONDS ) );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached ) {
 			return $cached;
@@ -176,6 +239,13 @@ class SendWay_API {
 
 		set_transient( $cache_key, $res, self::QUOTE_TTL );
 		return $res;
+	}
+
+	public static function forget_quotes() {
+		update_option( self::QUOTE_GENERATION, (int) get_option( self::QUOTE_GENERATION, 0 ) + 1, false );
+		if ( class_exists( 'WC_Cache_Helper' ) ) {
+			WC_Cache_Helper::get_transient_version( 'shipping', true );
+		}
 	}
 
 	public static function create_parcel( $args ) {

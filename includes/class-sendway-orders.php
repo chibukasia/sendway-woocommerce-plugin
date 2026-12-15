@@ -95,13 +95,34 @@ class SendWay_Orders {
 		if ( $status ) {
 			echo '<p><strong>' . esc_html__( 'Status', 'sendway' ) . '</strong><br>' . esc_html( self::humanise( $status ) ) . '</p>';
 		}
+
+		self::render_dropoff_point( $order );
+	}
+
+	private static function render_dropoff_point( $order ) {
+		$point = $order->get_meta( '_sendway_dropoff_point' );
+		if ( ! is_array( $point ) || empty( $point['name'] ) ) {
+			return;
+		}
+		echo '<div class="sendway-dropoff"><p><strong>' . esc_html__( 'Drop the parcel at', 'sendway' ) . '</strong><br>' . esc_html( $point['name'] );
+		if ( ! empty( $point['where'] ) ) {
+			echo '<br><span class="description">' . esc_html( $point['where'] ) . '</span>';
+		}
+		echo '</p>';
+		if ( ! empty( $point['directions_url'] ) ) {
+			echo '<p><a class="button" href="' . esc_url( $point['directions_url'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get directions', 'sendway' ) . '</a></p>';
+		}
+		if ( ! empty( $point['phone'] ) ) {
+			echo '<p>' . esc_html__( 'Agent', 'sendway' ) . ': <a href="' . esc_url( SendWay_API::tel_link( $point['phone'] ), array( 'tel' ) ) . '">' . esc_html( $point['phone'] ) . '</a></p>';
+		}
+		echo '<p class="description">' . esc_html__( 'Show the agent the tracking code when you hand it over.', 'sendway' ) . '</p></div>';
 	}
 
 	/** Parcel statuses read like machine names; these do not. */
 	public static function humanise( $status ) {
 		$map = array(
 			'AWAITING_PAYMENT'   => __( 'Waiting to be collected from you', 'sendway' ),
-			'AWAITING_DROPOFF'   => __( 'Waiting to be collected from you', 'sendway' ),
+			'AWAITING_DROPOFF'   => __( 'Waiting for you to drop it off', 'sendway' ),
 			'AWAITING_PICKUP'    => __( 'Waiting to be collected from you', 'sendway' ),
 			'IN_TRANSIT'         => __( 'On its way', 'sendway' ),
 			'AT_PICKUP_STATION'  => __( 'Ready for collection', 'sendway' ),
