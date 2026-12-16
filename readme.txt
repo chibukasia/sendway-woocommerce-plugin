@@ -95,6 +95,7 @@ parcel.
 * Under the drop-off point you will find the agent's phone number and a link to directions in Google Maps.
 * Each booked order shows where to drop the parcel, with directions and the agent's number, so whoever takes it there knows where to go.
 * Checkout rates follow SendWay's volume pricing: pickup fees drop as the day's collection grows, so each booking refreshes the rate shown to the next customer.
+* For now SendWay takes parcels up to 10 kg (Medium-Large), and no large items or bulk loads. Carts heavier than that, or with a large item or bulk goods, show no SendWay rate, so your other shipping methods stay available.
 * Fixed: a staging site and a live site sharing one API key could have an order skipped as a repeat of the other site's order with the same number.
 
 = 1.5.0 =

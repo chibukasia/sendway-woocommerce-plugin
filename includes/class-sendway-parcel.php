@@ -13,6 +13,12 @@ class SendWay_Parcel {
 
 	const MAX_LARGE_ITEMS = 5;
 
+	const MAX_PARCEL_KG = 10;
+
+	const LARGE_ITEMS_PAUSED = true;
+
+	const BULK_PAUSED = true;
+
 	/**
 	 * @param array $lines Each array( 'product' => WC_Product|null, 'qty' => int ).
 	 * @param float $value Goods value, used for cover.
@@ -74,6 +80,10 @@ class SendWay_Parcel {
 		$weight = $weight > 0 ? round( $weight, 2 ) : 1.0;
 		$value  = max( 0, round( (float) $value, 2 ) );
 
+		if ( $large && self::LARGE_ITEMS_PAUSED ) {
+			return new WP_Error( 'sendway_large_paused', __( 'SendWay is not taking large items for now.', 'sendway' ) );
+		}
+
 		if ( $large ) {
 			if ( count( $large ) > 1 || $bulk ) {
 				return new WP_Error( 'sendway_mixed_large', __( 'This order mixes a large item with other bulky goods, so SendWay needs to quote it.', 'sendway' ) );
@@ -90,6 +100,10 @@ class SendWay_Parcel {
 				'package_size'   => 'BULKY',
 				'declared_value' => $value,
 			);
+		}
+
+		if ( $bulk && self::BULK_PAUSED ) {
+			return new WP_Error( 'sendway_bulk_paused', __( 'SendWay is not taking bulk loads for now.', 'sendway' ) );
 		}
 
 		if ( $bulk && $bulk_units >= SendWay_Product::bulk_min_units() ) {
@@ -127,6 +141,10 @@ class SendWay_Parcel {
 				'bulk_lines'     => $bulk_lines,
 				'declared_value' => $value,
 			);
+		}
+
+		if ( $weight > self::MAX_PARCEL_KG ) {
+			return new WP_Error( 'sendway_too_heavy', __( 'SendWay is taking parcels up to 10 kg for now.', 'sendway' ) );
 		}
 
 		return array_merge(
