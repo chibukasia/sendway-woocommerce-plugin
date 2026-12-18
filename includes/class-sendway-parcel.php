@@ -13,7 +13,7 @@ class SendWay_Parcel {
 
 	const MAX_LARGE_ITEMS = 5;
 
-	const MAX_PARCEL_KG = 10;
+	const MAX_PARCEL_KG = 20;
 
 	const LARGE_ITEMS_PAUSED = true;
 
@@ -144,7 +144,7 @@ class SendWay_Parcel {
 		}
 
 		if ( $weight > self::MAX_PARCEL_KG ) {
-			return new WP_Error( 'sendway_too_heavy', __( 'SendWay is taking parcels up to 10 kg for now.', 'sendway' ) );
+			return new WP_Error( 'sendway_too_heavy', __( 'SendWay is taking parcels up to 20 kg for now.', 'sendway' ) );
 		}
 
 		return array_merge(
